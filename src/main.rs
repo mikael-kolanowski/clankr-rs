@@ -1,5 +1,11 @@
+use std::io;
 use std::path::PathBuf;
-use clap::{Parser};
+
+use clap::Parser;
+
+use crate::tui::App;
+
+mod tui;
 
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
@@ -13,15 +19,9 @@ struct Cli {
     config: Option<PathBuf>,
 }
 
-fn main() {
+fn main() -> io::Result<()> {
     let cli = Cli::parse();
 
-    if let Some(session) = cli.session.as_deref() {
-        println!("session arg: {session}");
-    }
-
-    if let Some(config) = cli.config.as_deref() {
-        println!("config arg: {}", config.display());
-    }
-    println!("Hello, world!");
+    let app = App::new(cli.session, cli.config);
+    ratatui::run(|terminal| app.run(terminal))
 }

@@ -3,28 +3,35 @@ use std::path::PathBuf;
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
-use ratatui::style::palette::tailwind::{GREEN, SLATE};
+use ratatui::style::palette::tailwind::SLATE;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
+use ratatui_textarea::TextArea;
 
 /// State for the terminal user interface.
-pub struct App {
+pub struct App<'a> {
     /// ID of the session to resume, if one was given on the command line.
     session: Option<String>,
 
     /// Config override, if one was given on the command line.
     config: Option<PathBuf>,
 
+    textarea: TextArea<'a>,
+
+    messages: Vec<String>,
+
     should_quit: bool,
 }
 
-impl App {
+impl<'a> App<'a> {
     pub fn new(session: Option<String>, config: Option<PathBuf>) -> Self {
         Self {
             session,
             config,
+            textarea: TextArea::default(),
+            messages: Vec::new(),
             should_quit: false,
         }
     }
@@ -40,20 +47,33 @@ impl App {
     }
 
     fn draw(&self, frame: &mut Frame) {
-        let [main, footer] =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).split(frame.area())[..]
-        else {
+        let [main, editor, footer] = Layout::vertical([
+            Constraint::Min(0),
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ])
+        .split(frame.area())[..] else {
             return;
         };
 
         let block = Block::bordered().title(" clankr ").border_style(SLATE.c700);
 
-        let greeting = Line::from("Hello, world!")
-            .centered()
-            .style(Style::new().fg(GREEN.c400).add_modifier(Modifier::BOLD));
+        let lines: Vec<Line<'_>> = self
+            .messages
+            .iter()
+            .map(|message| Line::from(vec![Span::styled(message, Style::default())]))
+            .collect();
+        let text = Text::from(lines);
 
-        frame.render_widget(Paragraph::new(greeting).block(block).centered(), main);
+        frame.render_widget(Paragraph::new(text).block(block).centered(), main);
+        frame.render_widget(&self.editor(), editor);
         frame.render_widget(self.footer(), footer);
+    }
+
+    fn editor(&self) -> TextArea<'a> {
+        let mut textarea = self.textarea.clone();
+        textarea.set_block(Block::bordered().title(" editor ").border_style(SLATE.c700));
+        textarea
     }
 
     fn footer(&self) -> Line<'static> {
@@ -96,10 +116,25 @@ impl App {
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.should_quit = true;
                 }
-                KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
-                _ => {}
+                KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
+                    self.textarea.input(key);
+                }
+                KeyCode::Enter => {
+                    self.submit_message();
+                }
+               KeyCode::Esc => self.should_quit = true,
+                _ => {
+                    self.textarea.input(key);
+                }
             }
         }
         Ok(())
+    }
+
+    fn submit_message(&mut self) {
+        let lines = self.textarea.lines();
+        self.messages.push(lines.join("\n"));
+
+        self.textarea.clear();
     }
 }

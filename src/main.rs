@@ -1,5 +1,9 @@
 use std::io;
 use std::path::PathBuf;
+use ratatui::crossterm::{
+    execute,
+    event::{KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags},
+};
 
 use clap::Parser;
 
@@ -23,5 +27,16 @@ fn main() -> io::Result<()> {
     let cli = Cli::parse();
 
     let app = App::new(cli.session, cli.config);
-    ratatui::run(|terminal| app.run(terminal))
+    ratatui::run(|terminal| {
+        let _ = execute!(
+            io::stdout(),
+            PushKeyboardEnhancementFlags(
+                KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                    | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
+            )
+        );
+        let res = app.run(terminal);
+        let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+        res
+    })
 }
